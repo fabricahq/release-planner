@@ -518,6 +518,7 @@ var combinations = map[string]string{
 }
 
 type job struct {
+	RunsOn   string `yaml:"runs-on"`
 	Name     string `yaml:"name"`
 	Needs    any    `yaml:"needs"`
 	Strategy struct {
@@ -583,6 +584,52 @@ func installCombination(t *testing.T, root, extra string) map[string]job {
 		t.Fatal(err)
 	}
 	return wf.Jobs
+}
+
+func TestRunnerSelection(t *testing.T) {
+	const runner = "${{ fromJSON(vars.RUNNERS).linux }}"
+	for _, name := range []string{"all", "checks-script"} {
+		jobs := installCombination(t, t.TempDir(), "runs-on: "+runner+"\n"+combinations[name])
+		for id, j := range jobs {
+			want := runner
+			if j.Uses != "" {
+				want = "" // A reusable workflow chooses its own runners.
+			}
+			if j.RunsOn != want {
+				t.Errorf("%s: runs-on %q, want %q", id, j.RunsOn, want)
+			}
+		}
+	}
+}
+
+func TestInstallSelectsLinuxArchive(t *testing.T) {
+	j := installCombination(t, t.TempDir(), "")["validate"]
+	if j.RunsOn != "ubuntu-latest" {
+		t.Fatalf("default runs-on: %q", j.RunsOn)
+	}
+	install := j.named(t, "Install Release Planner v0.4.0")
+	// Stop at the download and report the archive passed to gh.
+	const capture = `gh() { echo "${!#}"; exit 0; }
+`
+	for _, tc := range []struct{ os, arch, archive string }{
+		{"Linux", "ARM64", "release-planner_0.4.0_linux_arm64.tar.gz"},
+		{"Linux", "X64", "release-planner_0.4.0_linux_amd64.tar.gz"},
+		{"Linux", "ARM", ""},
+		{"macOS", "ARM64", ""},
+	} {
+		t.Run(tc.os+"-"+tc.arch, func(t *testing.T) {
+			cmd := exec.Command("bash", "-e", "-c", capture+install.Run)
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "RUNNER_TEMP=" + t.TempDir(), "RUNNER_OS=" + tc.os, "RUNNER_ARCH=" + tc.arch, "RELEASE_PLANNER_VERSION=v0.4.0"}
+			out, err := cmd.CombinedOutput()
+			if tc.archive == "" {
+				if err == nil || !strings.Contains(string(out), "Unsupported Release Planner runner") {
+					t.Fatalf("expected unsupported runner, got %s (%v)", out, err)
+				}
+			} else if err != nil || strings.TrimSpace(string(out)) != tc.archive {
+				t.Fatalf("expected %s, got %s (%v)", tc.archive, out, err)
+			}
+		})
+	}
 }
 
 func TestWorkflowCombinations(t *testing.T) {

@@ -51,7 +51,9 @@ type Config struct {
 	// NotesDir holds the v<semver>.md release notes, one file per release.
 	NotesDir string `yaml:"release-notes-dir"`
 	// Branch is the release branch: release pull requests merge into it, and releases publish from it.
-	Branch        string        `yaml:"release-branch"`
+	Branch string `yaml:"release-branch"`
+	// RunsOn selects the Linux runner for jobs defined by Release Planner.
+	RunsOn        string        `yaml:"runs-on"`
 	ReleaseChecks ReleaseChecks `yaml:"release-checks"`
 	ReleaseAssets ReleaseAssets `yaml:"release-assets"`
 	// PrePublish lists workflows to run after the merge and before publication.
@@ -181,6 +183,10 @@ var (
 	workflowFile = regexp.MustCompile(`^[0-9A-Za-z._-]+\.ya?ml$`)
 	repository   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	environment  = regexp.MustCompile(`^[0-9A-Za-z._-]+$`)
+
+	// Only trusted configuration variables may select a runner, never event data.
+	runnerLabel    = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+	runnerVariable = regexp.MustCompile(`^\$\{\{ *(vars\.[a-zA-Z_][a-zA-Z0-9_]*|fromJSON\(vars\.[a-zA-Z_][a-zA-Z0-9_]*\)\.[a-zA-Z_][a-zA-Z0-9_-]*) *\}\}$`)
 )
 
 // PostPublishDocs explains post-publish workflows.
@@ -262,6 +268,9 @@ func Parse(data []byte, style string) (Config, error) {
 	if c.Branch == "" {
 		c.Branch = "main"
 	}
+	if c.RunsOn == "" {
+		c.RunsOn = "ubuntu-latest"
+	}
 	c.ReleaseChecks.Run = strings.TrimSpace(c.ReleaseChecks.Run)
 	c.Style = strings.TrimSpace(style)
 	return c, c.check()
@@ -300,6 +309,9 @@ func (c Config) check() error {
 	}
 	if strings.ContainsAny(c.NotesDir, "*?[]!+\\") || strings.ContainsFunc(c.NotesDir, unicode.IsControl) {
 		add("release-notes-dir: %q has characters that GitHub path filters treat as patterns; use letters, digits, and punctuation such as - _ . /", c.NotesDir)
+	}
+	if !runnerLabel.MatchString(c.RunsOn) && !runnerVariable.MatchString(c.RunsOn) {
+		add("runs-on: use a Linux runner label or a configuration variable such as ${{ vars.RELEASE_RUNNER }}")
 	}
 	if !branchName.MatchString(c.Branch) {
 		add("release-branch: %q is not a valid branch name", c.Branch)

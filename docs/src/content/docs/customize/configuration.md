@@ -43,6 +43,10 @@ release-notes-dir: _releases
 # Default: main
 release-branch: main
 
+# Linux runner for the jobs Release Planner generates.
+# Default: ubuntu-latest
+runs-on: ubuntu-24.04-arm
+
 # Your own release notes style: the markdown file that holds it, and whether
 # it adds to the default style (append) or replaces it (replace).
 # Default: none; the agent uses the default style.
@@ -82,6 +86,18 @@ release-notes-rules:
 ```
 
 For the details of the last six, see [Release notes style](/customize/release-notes-style/), [Release checks](/customize/release-checks/), [Release assets](/customize/release-assets/), [Pre-publish workflows](/customize/pre-publish/), [Post-publish workflows](/customize/post-publish/), and [Release notes rules](/customize/release-notes-style/#release-notes-rules).
+
+## Choose a Linux runner
+
+Set `runs-on` to a Linux x64 or ARM64 runner label. You can also use an organization or repository variable such as `${{ vars.RELEASE_RUNNER }}`. If you keep several labels in one JSON variable, select a field by name:
+
+```yaml
+runs-on: ${{ fromJSON(vars.RUNNERS).linux }}
+```
+
+The setting applies to every job Release Planner generates, including publication and inline release checks. Reusable workflows keep their own runner settings. Release Planner downloads the archive for the runner's architecture and verifies it against the attested checksums. A commit pin builds from source on the runner.
+
+Use a runner you trust with release credentials. For self-hosted jobs, start with a fresh environment for each job and provide Bash, Git, the GitHub CLI with `gh attestation verify`, `sha256sum`, and `tar`. Keep public pull requests on GitHub-hosted runners.
 
 ## Upgrade Release Planner
 

@@ -12,8 +12,23 @@ func TestParseFillsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.FirstVersion != "v0.1.0" || c.NotesDir != "_releases" || c.Branch != "main" || c.ReleaseChecks.Run != "make test" || c.ReleaseNotesStyle.Set() || c.Style != "" {
+	if c.FirstVersion != "v0.1.0" || c.NotesDir != "_releases" || c.Branch != "main" || c.RunsOn != "ubuntu-latest" || c.ReleaseChecks.Run != "make test" || c.ReleaseNotesStyle.Set() || c.Style != "" {
 		t.Fatalf("%+v", c)
+	}
+}
+
+func TestRunsOn(t *testing.T) {
+	const base = "schema-version: 1\nversion: v0.5.0\nruns-on: "
+	for _, label := range []string{"ubuntu-24.04-arm", "linux_pool", "${{ vars.RELEASE_RUNNER }}", "${{ fromJSON(vars.RUNNERS).linux }}"} {
+		c, err := Parse([]byte(base+label), "")
+		if err != nil || c.RunsOn != label {
+			t.Errorf("runs-on %q: got %q, %v", label, c.RunsOn, err)
+		}
+	}
+	for _, value := range []string{"[self-hosted, linux]", "${{ github.event.pull_request.title }}", "${{ vars.RUNNER || github.head_ref }}", "|\n  linux\n  env: {}"} {
+		if _, err := Parse([]byte(base+value), ""); err == nil {
+			t.Errorf("accepted runs-on %q", value)
+		}
 	}
 }
 
