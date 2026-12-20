@@ -7,7 +7,12 @@
         run: |
           dir="$RUNNER_TEMP/release-planner"
           mkdir -p "$dir" && cd "$dir"
-          archive="release-planner_${RELEASE_PLANNER_VERSION#v}_linux_amd64.tar.gz"
+          case "$RUNNER_OS/$RUNNER_ARCH" in
+            Linux/X64) arch=amd64 ;;
+            Linux/ARM64) arch=arm64 ;;
+            *) echo "::error::Unsupported Release Planner runner $RUNNER_OS/$RUNNER_ARCH"; exit 1 ;;
+          esac
+          archive="release-planner_${RELEASE_PLANNER_VERSION#v}_linux_${arch}.tar.gz"
           gh release download "$RELEASE_PLANNER_VERSION" --repo fabricahq/release-planner --pattern SHA256SUMS --pattern "$archive"
           gh attestation verify SHA256SUMS --repo fabricahq/release-planner
           sha256sum --check --ignore-missing SHA256SUMS
@@ -52,7 +57,7 @@ jobs:
   # pull request's run, whose checks and assets the release reuses.
   validate:
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/{{.Branch}}'
-    runs-on: ubuntu-latest
+    runs-on: {{yamlString $.RunsOn}}
     permissions:
       contents: read
       actions: read # to check the environments' settings and find the pull request's run
@@ -125,7 +130,7 @@ jobs:
   release-checks:
     needs: validate
     if: needs.validate.outputs.build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: {{yamlString $.RunsOn}}
     steps:
       - uses: {{.Actions.Checkout}}
         with:
@@ -171,7 +176,7 @@ jobs:
   # repository code.
   attest:
     needs: [validate, release-assets{{if .ReleaseChecks.Enabled}}, release-checks{{end}}]
-    runs-on: ubuntu-latest
+    runs-on: {{yamlString $.RunsOn}}
     permissions:
       contents: read
       id-token: write
@@ -241,7 +246,7 @@ jobs:
 {{- if .PreJobs}}
       && (needs.validate.outputs.tag == '' || {{.PrePublishSucceeded}})
 {{- end}}
-    runs-on: ubuntu-latest
+    runs-on: {{yamlString $.RunsOn}}
     environment: release
     permissions:
       contents: write
@@ -334,7 +339,7 @@ jobs:
     # !cancelled() stops GitHub from adding success(), which would skip this job whenever the
     # build was reused and its jobs skipped.
     if: "!cancelled() && needs.publish.result == 'success' && needs.validate.outputs.tag != ''"
-    runs-on: ubuntu-latest
+    runs-on: {{yamlString $.RunsOn}}
     permissions:
       contents: read
       id-token: write
@@ -368,7 +373,7 @@ jobs:
     # build was reused and its jobs skipped.{{if not .Prereleases}} It skips prereleases.{{end}}
     if: "!cancelled() && needs.publish.result == 'success'{{if $.ReleaseAssets.Workflow}} && needs.attest-release.result == 'success'{{end}} && needs.validate.outputs.tag != ''{{if not .Prereleases}} && !contains(needs.validate.outputs.version, '-'){{end}}"
 {{- if .Repository}}
-    runs-on: ubuntu-latest
+    runs-on: {{yamlString $.RunsOn}}
     environment: dispatch
     permissions:
       contents: read
@@ -416,7 +421,7 @@ jobs:
   report:
     needs: [{{.Needs}}{{range .PreJobs}}, {{.ID}}{{end}}, publish{{if .ReleaseAssets.Workflow}}, attest-release{{end}}{{range .PostJobs}}, {{.ID}}{{end}}]
     if: always() && needs.validate.result != 'skipped'
-    runs-on: ubuntu-latest
+    runs-on: {{yamlString $.RunsOn}}
     permissions:
       contents: read
       actions: read # to download and link the build run's assets and link each job

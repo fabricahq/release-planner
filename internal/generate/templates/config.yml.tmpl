@@ -11,6 +11,10 @@ version: {{.Version}}
 # The version your first release must use.
 first-version: {{.FirstVersion}}
 
+# Linux x64 or ARM64 runner for the jobs Release Planner generates. Workflows
+# you call choose their own runners. Defaults to ubuntu-latest.
+# runs-on: ubuntu-24.04-arm
+
 # Optional release-only checks, run on the release commit on the release pull request,
 # before you approve it. Your required pull request checks already test what merges, so use
 # this only for checks they don't run: a smoke test of what you ship, an API compatibility
